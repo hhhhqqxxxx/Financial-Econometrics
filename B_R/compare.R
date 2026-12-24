@@ -1,0 +1,25 @@
+source("common.R",encoding="UTF-8")
+ids=commandArgs(TRUE)
+stopifnot(length(ids)==2,ids[1]!=ids[2],all(grepl("^[0-9_]+$",ids)))
+hashes=function(id){
+ r=file.path("runs",id)
+ for(stage in stages){
+  d=file.path(r,stage)
+  for(m in c("inputs","outputs","state"))verify(file.path(d,paste0(m,".sha256")))
+  stopifnot(readLines(file.path(d,"state.txt"))[2]=="PASS")
+ }
+ fs=verify(file.path(r,"results.sha256"))
+ stopifnot(setequal(basename(fs),paste0(tables,".csv")),setequal(list.files("out"),basename(fs)))
+ for(f in fs)stopifnot(sha(f)==sha(file.path("out",basename(f))))
+ files=c(fs,file.path(r,c("estimate/defaults.csv","validate/verification.csv","sample/scored_status.csv")))
+ setNames(vapply(files,sha,""),basename(files))
+}
+x=hashes(ids[1]);y=hashes(ids[2])
+stopifnot(identical(x,y))
+csv(data.table(file=names(x),run1=ids[1],run2=ids[2],sha256=x,identical=x==y),"evidence/comparison.csv")
+d=fread(file.path("runs",ids[2],"estimate/defaults.csv"))
+v=fread(file.path("runs",ids[2],"validate/verification.csv"))
+print(d[,lapply(.SD,function(x)max(abs(x))),.SDcols=patterns("^delta")])
+print(table(d$df,d$default_df))
+print(v[,lapply(.SD,max),.SDcols=patterns("error$")])
+cat("PASS",length(x),"identical CSVs\n")

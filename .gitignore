@@ -1,0 +1,12 @@
+.env*
+*.log
+*.rds
+*.zip
+__pycache__/
+input/
+out/
+runs/
+logs/
+冻结底稿/
+C_Check/*.csv
+C_Check/*.txt

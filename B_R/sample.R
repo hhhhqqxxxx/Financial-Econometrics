@@ -1,0 +1,30 @@
+classify=function(q){
+ pieces=strsplit(q,"[？?]+",perl=TRUE)
+ two=vapply(pieces,function(x)sum(nzchar(trim(x)))==2,TRUE)
+ num=grepl("(*UCP)(?:①|[（(]1[)）]|(?<!\\d)1[、.．:：]|一[、是]).*?(?:②|[（(]2[)）]|(?<!\\d)2[、.．:：]|二[、是])",q,perl=TRUE)
+ hits=gregexpr("是否|有无|多少|何时|如何|为什么|为何|哪些|怎样|什么|吗|能否",q,perl=TRUE)
+ implicit=!grepl("[？?]",q)&lengths(hits)==2
+ fifelse(two,fifelse(nchar(q)<=100,"short","long"),fifelse(num,"numbered",fifelse(implicit,"implicit","excluded")))
+}
+third=function(q)grepl("(*UCP)③|[（(]3[)）]|(?<!\\d)3[、.．:：]|三[、是]",q,perl=TRUE)
+stopifnot(identical(classify(c("甲？乙","①甲？？ 　?②乙","1、甲\n2、乙","为何吗","是否吗？","什么为什么吗","１1、甲2、乙",paste0(strrep("甲",98),"?乙"),paste0(strrep("甲",99),"?乙"))),
+ c("short","short","excluded","implicit","excluded","excluded","excluded","short","long")),
+ identical(third(c("23、","③","（3)","三是","４3：")),c(FALSE,TRUE,TRUE,TRUE,FALSE)))
+a=readRDS(path("audit","audit.rds"))
+r=a$raw;s=a$s
+ids=r[,.(id=esId,kind=classify(q))]
+print(ids[,.N,by=kind]);cat("identified",sum(ids$kind!="excluded"),"\n")
+reply=ids$kind!="excluded"&nzchar(trim(r$a))
+keep=reply&!third(r$q)
+m=s[id%in%r$esId[keep]]
+setorder(m,id,pos)
+flow=data.table(stage=c("raw","replied","no_third","matched"),n=c(nrow(r),sum(reply),sum(keep),uniqueN(m$id)))
+print(flow)
+ex=data.table(id=r$esId,reason=fcase(ids$kind=="excluded","excluded",!reply,"empty_answer",!keep,"third",default="matched"))
+ex=ex[id%in%s$id]
+print(ex[,.N,by=reason])
+emit(ex,"scored_status")
+cat("unmatched scored",uniqueN(s$id)-uniqueN(m$id),"\n")
+stopifnot(nrow(m)>0,nrow(m)==2*sum(keep&r$esId%in%s$id),all(diff(flow$n)<=0))
+emit(ids,"identification");emit(flow,"flow")
+saveRDS(m,dest("pairs.rds"))
